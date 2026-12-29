@@ -9,6 +9,14 @@
 
 ## Sobre este repositório
 
+Scripts, checklists e ferramentas de segurança ofensiva/defensiva para ambientes de produção reais.
+
+**Francisco Moreira** · Consultor DevSecOps & Cibersegurança 📍 Anápolis, GO · 📧 franciscomoreirasec@gmail.com
+
+---
+
+## Sobre este repositório
+
 Coleção de ferramentas, scripts e checklists desenvolvidos e utilizados em auditorias de segurança reais, ambientes Docker em produção e engagements de pentest. Tudo aqui foi testado em ambientes reais — não é conteúdo de curso.
 
 ---
@@ -17,39 +25,71 @@ Coleção de ferramentas, scripts e checklists desenvolvidos e utilizados em aud
 
 ```
 devsecops-toolkit/
-├── auditoria/          # Checklists de auditoria de segurança (OWASP, infraestrutura)
-├── hardening/          # Scripts de hardening Linux, Nginx, Docker
-├── monitoramento/      # Configurações Fail2ban, alertas, SOC setup
-├── pentest/            # Ferramentas de reconhecimento e varredura
-├── lgpd/               # Templates de mapeamento de dados sensíveis
-└── templates/          # Relatórios executivos e documentação técnica
+├── monitoring/              # Monitoramento, alertas e observabilidade
+│   ├── setup-auditd.sh      # Auditd + alertas Telegram para acesso não autorizado
+│   └── grafana-setup.sh     # Grafana + Prometheus + Node Exporter + cAdvisor
+├── backup/                  # Scripts de backup e recuperação
+│   └── postgres-backup.sh   # Backup PostgreSQL via Docker com validação e Telegram
+├── auditoria/               # Checklists de auditoria de segurança (OWASP, infraestrutura)
+├── hardening/               # Scripts de hardening Linux, Nginx, Docker
+├── pentest/                 # Ferramentas de reconhecimento e varredura
+└── templates/               # Relatórios executivos e documentação técnica
 ```
 
 ---
 
-## 🔧 Ferramentas & Scripts
+## 🔧 Scripts
 
-### Auditoria de Infraestrutura
-- Checklist completo para ambientes Docker + Nginx + PostgreSQL
-- Verificação de headers HTTP de segurança
-- Mapeamento de superfície de ataque
-- Identificação de credenciais hardcoded em código-fonte
+### monitoring/setup-auditd.sh
 
-### Hardening
-- Hardening de servidores Linux (UFW, AppArmor, seccomp)
-- Configuração de security headers Nginx (HSTS, X-Frame-Options, CSP)
-- Hardening de containers Docker
-- Setup de Fail2ban com filtros customizados para brute force HTTP/SSH
+Configura regras de auditd para monitorar acessos ao home do usuário, alterações em sudoers e execução de sudo. Envia alertas via Telegram quando detecta atividade suspeita.
 
-### Monitoramento & SOC
-- Setup de correlação de logs
-- Regras de alerta para brute force, acessos suspeitos e movimentação lateral
-- Scripts de análise de logs de autenticação
+```bash
+TELEGRAM_TOKEN=xxx TELEGRAM_CHAT=yyy MONITORED_USER=ubuntu ./monitoring/setup-auditd.sh
+```
 
-### Pentest & Reconhecimento
-- Ferramenta de varredura de portas e enumeração de serviços em Python
-- Scripts de coleta de informações de superfície de ataque
-- Checklists OWASP Top 10 para aplicações web
+**O que faz:**
+- Instala regras auditd: home dir, sudoers, execução de sudo, auth.log
+- Cria `/usr/local/bin/sudo-alert.sh` — alerta quando sudo é usado por usuário inesperado
+- Cria `/usr/local/bin/audit-alert.sh` — alerta em acesso não autorizado ao home
+- Agenda ambos no crontab do root (a cada 15 / 30 min)
+
+---
+
+### monitoring/grafana-setup.sh
+
+Automatiza o setup de Grafana + Prometheus após subir os containers. Adiciona datasource e importa os dashboards mais usados.
+
+```bash
+GF_PASS=yourpassword ./monitoring/grafana-setup.sh
+# Opções: GF_HOST (default: http://127.0.0.1:3000), PROMETHEUS_URL
+```
+
+**O que faz:**
+- Aguarda Grafana ficar pronto (health check com retry)
+- Adiciona Prometheus como datasource padrão
+- Importa dashboard #1860 — Node Exporter Full (CPU, RAM, disco, rede)
+- Importa dashboard #193 — Docker / cAdvisor (containers)
+
+---
+
+### backup/postgres-backup.sh
+
+Backup do PostgreSQL rodando dentro de container Docker. Valida o dump antes de salvar e notifica resultado via Telegram.
+
+```bash
+TELEGRAM_TOKEN=xxx TELEGRAM_CHAT=yyy ./backup/postgres-backup.sh
+# Opções: BACKUP_DIR, RETENTION_DAYS, LOG
+```
+
+**O que faz:**
+- Executa `pg_dumpall` dentro do container PostgreSQL
+- Valida tamanho mínimo do dump (rejeita dumps < 1 KB — possível corrupção)
+- Comprime com gzip e salva em `BACKUP_DIR`
+- Rotaciona backups mais antigos que `RETENTION_DAYS` dias
+- Envia relatório de sucesso/falha no Telegram com tamanho do arquivo
+
+**Resultado em produção:** diagnosticou falha silenciosa — backup de 43 GB era gerado mas o container PostgreSQL estava sendo reiniciado antes do dump completar.
 
 ---
 
@@ -60,7 +100,7 @@ devsecops-toolkit/
 | Pentest / Ethical Hacking | Nmap, Burp Suite, Metasploit, Wireshark, Kali Linux |
 | DevSecOps | Docker, Nginx, PostgreSQL, Redis, Node.js |
 | Hardening | UFW, AppArmor, Fail2ban, seccomp |
-| Monitoramento SOC | Correlação de logs, dashboards, alertas |
+| Monitoramento SOC | Auditd, Grafana, Prometheus, correlação de logs |
 | Conformidade | LGPD, mapeamento de dados sensíveis |
 | CTF | TryHackMe, Hack The Box |
 
@@ -70,7 +110,7 @@ devsecops-toolkit/
 
 Entregas documentadas em ambientes de produção:
 
-- ✅ **CVE-2025-29927** mitigada em produção sem downtime via hardening Nginx
+- ✅ [CVE-2025-29927](https://nvd.nist.gov/vuln/detail/CVE-2025-29927) mitigada em produção sem downtime via hardening Nginx
 - ✅ Falha silenciosa em sistema de backup PostgreSQL (43 GB) diagnosticada e corrigida
 - ✅ 683 tentativas de brute force bloqueadas via Fail2ban customizado
 - ✅ 34 colunas sensíveis mapeadas para conformidade LGPD
@@ -79,13 +119,14 @@ Entregas documentadas em ambientes de produção:
 
 ---
 
-## 📁 Outros Repositórios
+## 📁 Repositórios Relacionados
 
 | Repositório | Descrição |
 |-------------|-----------|
-| [`pentest-recon-tools`](https://github.com/chaicoo/pentest-recon-tools) | Ferramentas Python de reconhecimento e varredura |
-| [`security-report-templates`](https://github.com/chaicoo/security-report-templates) | Templates de relatórios executivos de segurança |
-| [`whatsapp-atendimento`](https://github.com/chaicoo/whatsapp-atendimento) | Plataforma de atendimento via WhatsApp Business API |
+| [nginx-security-configs](https://github.com/chaicoo/nginx-security-configs) | Configurações de hardening Nginx com rate limiting e headers de segurança |
+| [fail2ban-filters](https://github.com/chaicoo/fail2ban-filters) | Filtros customizados Fail2ban — 683 tentativas bloqueadas, 65 IPs banidos |
+| [pentest-recon-tools](https://github.com/chaicoo/pentest-recon-tools) | Ferramentas Python de reconhecimento e varredura |
+| [security-report-templates](https://github.com/chaicoo/security-report-templates) | Templates de relatórios executivos de segurança |
 
 ---
 
